@@ -149,10 +149,12 @@ async function favoritesSnapshot(vn) {
   return { vn, title: vn, inCatalog: false };
 }
 const DESKTOP_MODE = process.argv.includes('--desktop');
+const MACOS_BUNDLE = DESKTOP_MODE && process.env.VNDB_MACOS_BUNDLE === '1';
 const DESKTOP_LAUNCH_NONCE = DESKTOP_MODE ? process.env.VNDB_DESKTOP_LAUNCH_NONCE : '';
 const appUpdater = new AppUpdater({
   serviceRoot: ROOT,
-  canHotRestart: DESKTOP_MODE && typeof process.send === 'function',
+  canHotRestart: DESKTOP_MODE && !MACOS_BUNDLE && typeof process.send === 'function',
+  readOnly: MACOS_BUNDLE,
 });
 const vndbSync = new VndbUlistSync({ dataDir: DATA });
 const aiTranslator = new AiTranslator({ dataDir: DATA });
@@ -183,8 +185,12 @@ await auth.init();
 // Only an authenticated, parent-owned desktop service may recover private data.
 // Complete recovery synchronously before accepting any requests.
 const archiveTransfer = DESKTOP_MODE && auth.enabled && typeof process.send === 'function' ? new ArchiveTransfer(DATA) : null;
+// A fresh Mac install must be able to preview a Windows backup before adding a first entry.
+if (MACOS_BUNDLE && archiveTransfer && !fs.existsSync(playedFile())) {
+  fs.writeFileSync(playedFile(), '{"records":[],"unresolved":[]}\n', { flag: 'wx', mode: 0o600 });
+}
 function desktopArchiveTransfer() {
-  if (!archiveTransfer) throw httpError(404, '整套档案迁移只在独立 Windows 应用中提供。');
+  if (!archiveTransfer) throw httpError(404, '整套档案迁移只在独立桌面应用中提供。');
   return archiveTransfer;
 }
 setInterval(() => auth.sweep(), 60_000).unref();
@@ -306,6 +312,8 @@ const shutdown = () => {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 if (DESKTOP_MODE && typeof process.send === 'function') {
+  // On macOS the IPC connection also closes if the supervising bridge is killed.
+  process.once('disconnect', shutdown);
   process.on('message', message => {
     if (message?.type === 'VNDB_DESKTOP_STOP') shutdown();
   });

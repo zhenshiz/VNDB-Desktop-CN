@@ -14,6 +14,7 @@ const baseEnv = {
   SITE_HOST: '127.0.0.1', VNDB_DESKTOP_LAUNCH_NONCE: nonce,
 };
 delete baseEnv.VNDB_WPF_OWNED_BRIDGE;
+if (baseEnv.VNDB_MACOS_BUNDLE === '1') require('./src/macos-proxy.cjs')(baseEnv);
 
 function killChild() { try { child?.kill(); } catch {} }
 function shutdown() {
