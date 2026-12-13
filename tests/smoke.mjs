@@ -8,7 +8,10 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SERVICE = path.join(ROOT, 'service-v5');
+const macBundle = process.argv.includes('--macos');
+const SERVICE = macBundle
+  ? path.resolve(path.dirname(process.execPath), '../Resources/service-v5')
+  : path.join(ROOT, 'service-v5');
 
 const { validateRecord, importPlayed } = await import(pathToFileURL(path.join(SERVICE, 'src', 'played-store.js')).href);
 const { LoginRateLimiter } = await import(pathToFileURL(path.join(SERVICE, 'src', 'auth.js')).href);
@@ -23,7 +26,7 @@ const dataDir = path.join(tmpDir, 'data');
 const mediaDir = path.join(tmpDir, 'media-cache');
 fs.mkdirSync(dataDir, { recursive: true });
 fs.mkdirSync(mediaDir, { recursive: true });
-fs.writeFileSync(path.join(dataDir, 'played.json'), '{"records":[],"unresolved":[]}\n');
+if (!macBundle) fs.writeFileSync(path.join(dataDir, 'played.json'), '{"records":[],"unresolved":[]}\n');
 
 try {
   // 1. played-store zhTitles object/string compatibility & replace dedup
@@ -201,7 +204,8 @@ try {
       VNDB_MEDIA_CACHE_DIR: mediaDir,
       VNDB_KANA_BASE: mockKanaBase,
       SITE_PASSWORD: password,
-      VNDB_WPF_OWNED_BRIDGE: '1',
+      VNDB_WPF_OWNED_BRIDGE: macBundle ? '0' : '1',
+      VNDB_MACOS_BUNDLE: macBundle ? '1' : '0',
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -221,7 +225,7 @@ try {
       }
     });
     bridge.on('exit', (code) => { clearTimeout(timer); reject(new Error('bridge exited early: ' + code)); });
-    bridge.stdin.write('start\n');
+    if (!macBundle) bridge.stdin.write('start\n');
   });
   const base = `http://127.0.0.1:${port}`;
 
@@ -249,7 +253,26 @@ try {
   assert.ok(['user-updated', 'bundled', 'sample'].includes(catStatus.source));
   const appVer = await (await fetch(`${base}/api/app/version`)).json();
   assert.ok(/^\d+\.\d+\.\d+/.test(appVer.appVersion));
-  assert.equal(appVer.canHotRestart, true);
+  assert.equal(appVer.canHotRestart, !macBundle);
+  if (macBundle) {
+    assert.equal(appVer.readOnly, true);
+    assert.equal(catStatus.source, fs.existsSync(path.join(SERVICE, 'data/catalog.jsonl')) ? 'bundled' : 'sample');
+    assert.equal(home.catalogCount, catStatus.vnCount);
+    const get = (route) => fetch(base + route, { headers: { Cookie: cookie } });
+    const post = (route, body) => fetch(base + route, {
+      method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    assert.equal((await fetch(base + '/api/played')).status, 401);
+    assert.equal((await (await get('/api/app/check')).json()).canInPlaceUpdate, false);
+    assert.equal((await post('/api/app/update', {})).status, 409);
+    const archive = await (await get('/api/played/transfer/export')).json();
+    assert.equal(archive.format, 'vndb-wpf-archive');
+    assert.equal((await (await post('/api/played/transfer/preview', { archive })).json()).identical, true);
+    assert.equal(fs.existsSync(path.join(SERVICE, 'data', 'played.json')), false);
+    assert.ok((await (await get('/api/browse?q=CLANNAD')).json()).items.some(item => item.id === 'v4'));
+    console.log('[PASS] macOS bundle, first-run backup, local search and read-only app updates');
+  }
   const set0 = await (await fetch(`${base}/api/desktop/settings`, { headers: { Cookie: cookie } })).json();
   assert.equal(set0.closeAction, 'ask');
   const set1 = await (await fetch(`${base}/api/desktop/settings`, {
@@ -437,7 +460,8 @@ try {
   console.log('[PASS] external AI translator (OpenAI/Claude/Gemini/DeepL + models + cache clear + native reset)');
 
   const exitPromise = new Promise((resolve) => bridge.once('exit', (code) => resolve(code)));
-  bridge.stdin.write('stop\n');
+  if (macBundle) bridge.stdin.end();
+  else bridge.stdin.write('stop\n');
   assert.equal(await exitPromise, 0);
   mockKana.close();
   console.log('[PASS] clean shutdown');
