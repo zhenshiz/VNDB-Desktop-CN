@@ -1,0 +1,33 @@
+name: Build macOS Universal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build arm64 and x86_64 application
+        run: bash build-macos.sh
+      - name: Test packaged server and verify the extracted ZIP
+        run: |
+          cd dist
+          shasum -a 256 -c *.zip.sha256
+          ditto -x -k *.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/VNDB Desktop CN.app"
+          lipo "$app/Contents/MacOS/VNDBDesktop" -verify_arch arm64 x86_64
+          lipo "$app/Contents/Helpers/node" -verify_arch arm64 x86_64
+          "$app/Contents/Helpers/node" ../tests/smoke.mjs --macos
+          codesign --verify --deep --strict "$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VNDB-Desktop-CN-macOS-universal
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
