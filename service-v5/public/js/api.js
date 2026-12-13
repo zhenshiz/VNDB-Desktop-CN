@@ -40,13 +40,20 @@ let tabController = null;
 export function registerTabController(ctrl) { tabController = ctrl; }
 
 export const desktopHost = {
+  get isMac() {
+    return typeof window.webkit?.messageHandlers?.vndb?.postMessage === 'function';
+  },
   get available() {
-    return typeof window.chrome?.webview?.postMessage === 'function';
+    return this.isMac || typeof window.chrome?.webview?.postMessage === 'function';
   },
   post(type, payload = {}) {
     if (!this.available) return false;
     try {
-      window.chrome.webview.postMessage({ type, ...payload });
+      if (this.isMac) {
+        window.webkit.messageHandlers.vndb.postMessage({ type, ...payload }).catch(() => {});
+      } else {
+        window.chrome.webview.postMessage({ type, ...payload });
+      }
       return true;
     } catch {
       return false;
@@ -73,6 +80,7 @@ export const desktopHost = {
   /** 分离到系统级独立窗口。 */
   openWindow(hash, title = '') {
     const cleanHash = String(hash || '#/').startsWith('#') ? String(hash) : '#' + hash;
+    if (this.isMac) return this.openTab(cleanHash, title);
     if (this.post('openWindow', { hash: cleanHash, title })) return;
     window.open(location.origin + '/' + cleanHash, '_blank', 'noopener');
   },

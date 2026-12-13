@@ -84,7 +84,14 @@ function attachReadingDescription(host, { description, descriptionOriginal, desc
   });
 }
 
-function downloadText(filename, text, mime = 'application/json;charset=utf-8') {
+async function downloadText(filename, text, success, mime = 'application/json;charset=utf-8') {
+  if (desktopHost.isMac) {
+    try {
+      const saved = await window.webkit.messageHandlers.vndb.postMessage({ type: 'saveText', filename, text });
+      if (saved) toast(success, 'ok');
+    } catch (err) { toast('保存失败，' + err.message, 'err'); }
+    return;
+  }
   const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -94,6 +101,7 @@ function downloadText(filename, text, mime = 'application/json;charset=utf-8') {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast(success, 'ok');
 }
 
 const playedUiState = new WeakMap();
@@ -231,7 +239,7 @@ export async function renderPlayed(app, { keepState = false } = {}) {
       const display = r.zhTitle || r.title || r.vn;
       return `
         <article class="played-card" data-pvn="${esc(r.vn)}">
-          <div class="played-cover loading" data-open-vn="${esc(r.vn)}" title="查看作品详情（Ctrl+点击新窗口打开）">
+          <div class="played-cover loading" data-open-vn="${esc(r.vn)}" title="查看作品详情（${desktopHost.isMac ? '⌘' : 'Ctrl'}+点击在新标签页打开）">
             <img data-src="${esc(r.image || '')}" data-title="${esc(display)}" data-id="${esc(r.vn)}" loading="lazy" />
           </div>
           <div style="min-width:0">
@@ -356,8 +364,7 @@ export async function renderPlayed(app, { keepState = false } = {}) {
     try {
       const doc = await api.get('/api/played/export');
       const d = new Date().toISOString().slice(0, 10);
-      downloadText(`vndb-played-${d}.json`, JSON.stringify(doc, null, 2));
-      toast('已导出游玩档案 JSON', 'ok');
+      await downloadText(`vndb-played-${d}.json`, JSON.stringify(doc, null, 2), '已导出游玩档案 JSON');
     } catch (err) { toast(err.message, 'err'); }
   });
 
@@ -373,8 +380,7 @@ export async function renderPlayed(app, { keepState = false } = {}) {
     }
     const d = new Date().toISOString().slice(0, 10);
     // 加 UTF-8 BOM 让 Excel 双击直接正常显示中文
-    downloadText(`vndb-played-${d}.csv`, '\uFEFF' + rows.join('\r\n'), 'text/csv;charset=utf-8');
-    toast('已导出 Excel 兼容 CSV 表格', 'ok');
+    downloadText(`vndb-played-${d}.csv`, '\uFEFF' + rows.join('\r\n'), '已导出 Excel 兼容 CSV 表格', 'text/csv;charset=utf-8');
   });
 
   app.querySelector('#importPlayedFile').addEventListener('change', async (e) => {
@@ -541,8 +547,7 @@ export async function renderFavorites(app, { keepState = false } = {}) {
       format: 'vndb-favorites-v1',
       exportedAt: new Date().toISOString(),
       records: records.map((r) => ({ vn: r.vn, note: r.note || '', title: r.title || null, zhTitle: r.zhTitle || null })),
-    }, null, 2));
-    toast('已导出收藏夹 JSON', 'ok');
+    }, null, 2), '已导出收藏夹 JSON');
   });
   app.querySelector('#importFavFile').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -1137,8 +1142,7 @@ export async function renderTransfer(app) {
   app.querySelector('#tfExport')?.addEventListener('click', async () => {
     try {
       const archive = await api.get('/api/played/transfer/export');
-      downloadText(`vndb-backup-${new Date().toISOString().slice(0, 10)}.vndb-archive.json`, JSON.stringify(archive, null, 2));
-      toast('整套备份已保存', 'ok');
+      await downloadText(`vndb-backup-${new Date().toISOString().slice(0, 10)}.vndb-archive.json`, JSON.stringify(archive, null, 2), '整套备份已保存');
     } catch (err) { toast(err.message, 'err'); }
   });
 
@@ -1217,6 +1221,9 @@ export async function renderSettings(app) {
   const fmtDate = (iso) => (iso ? String(iso).replace('T', ' ').slice(0, 16) : '—');
   const appVerNum = appVer?.appVersion || '1.0.0';
   const shellVerNum = appVer?.shellVersion || '1.0.0';
+  const mac = desktopHost.isMac;
+  const minimizeLabel = mac ? '最小化到程序坞' : '缩小到下方任务栏';
+  const hideLabel = mac ? '隐藏到菜单栏' : '收进后台系统托盘';
   const hasAppUpd = Boolean(upd?.hasUpdate && upd?.remote?.appVersion);
   const bundleKb = upd?.remote?.bundleBytes ? `${Math.max(1, Math.round(upd.remote.bundleBytes / 1024))} KB` : '';
 
@@ -1235,12 +1242,12 @@ export async function renderSettings(app) {
         <div class="switch-row">
           <div>
             <div style="font-weight:700">点击关闭（×）主窗口时的行为</div>
-            <div style="font-size:12.5px;color:var(--text-3)">点最小化（—）始终缩小到下方任务栏不消失；点关闭（×）可选择每次弹窗询问、缩小到任务栏、收进托盘或完全关闭</div>
+            <div style="font-size:12.5px;color:var(--text-3)">${mac ? '隐藏后可从菜单栏的书本图标或程序坞重新打开。按 ⌘Q 退出应用。' : '点最小化（—）始终缩小到下方任务栏不消失；点关闭（×）可选择每次弹窗询问、缩小到任务栏、收进托盘或完全关闭'}</div>
           </div>
           <select class="select" id="setCloseAction" style="min-width:168px">
             <option value="ask" ${(s.closeAction || 'ask') === 'ask' ? 'selected' : ''}>每次关闭时询问（推荐）</option>
-            <option value="taskbar" ${s.closeAction === 'taskbar' ? 'selected' : ''}>缩小到下方任务栏</option>
-            <option value="tray" ${s.closeAction === 'tray' ? 'selected' : ''}>收进后台系统托盘</option>
+            <option value="taskbar" ${s.closeAction === 'taskbar' ? 'selected' : ''}>${minimizeLabel}</option>
+            <option value="tray" ${s.closeAction === 'tray' ? 'selected' : ''}>${hideLabel}</option>
             <option value="exit" ${s.closeAction === 'exit' ? 'selected' : ''}>完全关闭并退出</option>
           </select>
         </div>
@@ -1317,6 +1324,15 @@ export async function renderSettings(app) {
           </div>`}
       </div>
 
+      ${mac || appVer?.readOnly ? `
+      <div class="panel">
+        <div class="panel-head">
+          <h3 class="panel-title">VNDB Desktop CN · macOS</h3>
+          <span class="chip active">v${esc(appVerNum)}</span>
+        </div>
+        <p>升级时请退出并替换整个应用。档案与设置保留在本机，可从应用菜单打开档案目录。</p>
+        <button type="button" class="btn" id="btnAppReleases">查看 Mac 版项目 ↗</button>
+      </div>` : `
       <div class="panel">
         <div class="panel-head">
           <div>
@@ -1356,7 +1372,7 @@ export async function renderSettings(app) {
           <button type="button" class="btn" id="btnAppReleases">查看所有发行版 ↗</button>
           <span id="appUpdateMsg" style="font-size:12.5px;color:var(--text-2)"></span>
         </div>
-      </div>
+      </div>`}
 
       <div class="panel">
         <div class="panel-head">
@@ -1450,7 +1466,8 @@ export async function renderSettings(app) {
 
   const appMsg = app.querySelector('#appUpdateMsg');
   app.querySelector('#btnAppReleases')?.addEventListener('click', () => {
-    desktopHost.openExternal(appVer?.releasesPageUrl || 'https://github.com/arisusuzushima114514-cell/VNDB-Desktop-CN/releases');
+    desktopHost.openExternal(mac ? 'https://github.com/zhenshiz/VNDB-Desktop-CN' :
+      appVer?.releasesPageUrl || 'https://github.com/arisusuzushima114514-cell/VNDB-Desktop-CN/releases');
   });
   app.querySelector('#btnAppOpenRel')?.addEventListener('click', () => {
     desktopHost.openExternal(upd?.remote?.releaseUrl || appVer?.releasesPageUrl);
@@ -1554,8 +1571,8 @@ export async function renderSettings(app) {
     await saveSettings({ closeAction: val, minimizeToTray: val === 'tray' });
     const labels = {
       ask: '已设为：点击关闭（×）时弹窗询问',
-      taskbar: '已设为：点击关闭（×）时缩小到下方任务栏',
-      tray: '已设为：点击关闭（×）时收进后台系统托盘',
+      taskbar: `已设为：点击关闭（×）时${minimizeLabel}`,
+      tray: `已设为：点击关闭（×）时${hideLabel}`,
       exit: '已设为：点击关闭（×）时完全关闭并退出',
     };
     toast(labels[val] || '关闭行为已更新', 'ok');

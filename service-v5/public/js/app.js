@@ -90,7 +90,7 @@ function renderTabBar() {
     <div class="browser-tab ${t.id === activeTabId ? 'active' : ''}" role="tab" aria-selected="${t.id === activeTabId}" data-tab-id="${esc(t.id)}" title="${esc(t.title)}">
       <span class="btab-ico">${t.icon}</span>
       <span class="btab-title">${esc(t.title)}</span>
-      ${tabs.length > 1 ? `<button type="button" class="btab-close" data-tab-close="${esc(t.id)}" title="关闭标签页 (Ctrl+W)" aria-label="关闭标签页">✕</button>` : ''}
+      ${tabs.length > 1 ? `<button type="button" class="btab-close" data-tab-close="${esc(t.id)}" title="关闭标签页 (${desktopHost.isMac ? '⌘W' : 'Ctrl+W'})" aria-label="关闭标签页">✕</button>` : ''}
     </div>`).join('');
   const activeEl = tabStrip.querySelector('.browser-tab.active');
   activeEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -209,6 +209,7 @@ function closeTab(id) {
   const idx = tabs.findIndex((t) => t.id === id);
   if (idx === -1) return;
   if (tabs.length === 1) {
+    if (desktopHost.isMac) return desktopHost.post('closeWindow');
     navigate('#/', tabs[0].pane);
     return;
   }
@@ -434,6 +435,27 @@ function initChrome() {
 
   // 全局搜索栏
   const searchInput = document.getElementById('globalSearchInput');
+  if (desktopHost.isMac) {
+    document.documentElement.classList.add('macos');
+    document.querySelector('.spotlight-search .kbd').textContent = '⌘K';
+    document.getElementById('btnNewTab').title = '新建标签页 (⌘T)';
+    document.getElementById('btnBack').title = '后退 (⌘[)';
+    document.getElementById('btnForward').title = '前进 (⌘])';
+    document.getElementById('btnHideToTray').title = '隐藏到菜单栏';
+    window.addEventListener('vndb-command', ({ detail }) => {
+      switch (detail) {
+        case 'newTab': openTab('#/vn'); break;
+        case 'closeTab': closeTab(activeTabId); break;
+        case 'search': searchInput.focus(); searchInput.select(); break;
+        case 'back': goBack(); break;
+        case 'forward': goForward(); break;
+        case 'reload': reloadActive(); break;
+        case 'sidebar': document.getElementById('sidebarToggle').click(); break;
+        case 'settings':
+        case 'transfer': openTab('#/' + detail, '', { reuseExisting: true }); break;
+      }
+    });
+  }
   document.getElementById('globalSearchForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const q = searchInput.value.trim();
@@ -516,10 +538,10 @@ function initChrome() {
           switchTab(tabs[targetIdx].id);
         }
       }
-    } else if (e.altKey && e.key === 'ArrowLeft') {
+    } else if (e.altKey && e.key === 'ArrowLeft' && !e.target.closest?.('input,textarea,[contenteditable]')) {
       e.preventDefault();
       goBack();
-    } else if (e.altKey && e.key === 'ArrowRight') {
+    } else if (e.altKey && e.key === 'ArrowRight' && !e.target.closest?.('input,textarea,[contenteditable]')) {
       e.preventDefault();
       goForward();
     } else if (e.key === 'F5') {
@@ -546,5 +568,7 @@ function initChrome() {
   appRoot.innerHTML = '';
   openTab(location.hash || '#/');
   // 启动 1.8 秒后在后台静默检查一次应用新版本，有新版本自动推送提醒，不阻塞首屏
-  setTimeout(() => { checkAppUpdate({ force: false }).catch(() => {}); }, 1800);
+  if (!desktopHost.isMac && !state.appVersion?.readOnly) {
+    setTimeout(() => { checkAppUpdate({ force: false }).catch(() => {}); }, 1800);
+  }
 })();

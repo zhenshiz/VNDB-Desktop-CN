@@ -365,6 +365,7 @@ export async function renderDiscover(app, query, { keepScroll = false } = {}) {
               <select class="select" name="platform">
                 <option value="">不限</option>
                 <option value="win" ${platform === 'win' ? 'selected' : ''}>Windows</option>
+                <option value="mac" ${platform === 'mac' ? 'selected' : ''}>macOS</option>
                 <option value="swi" ${platform === 'swi' ? 'selected' : ''}>Switch</option>
                 <option value="and" ${platform === 'and' ? 'selected' : ''}>Android</option>
                 <option value="ps4" ${platform === 'ps4' ? 'selected' : ''}>PS4</option>
@@ -1005,7 +1006,7 @@ export async function renderSearch(app, query) {
       <div class="section-head">
         <div>
           <h2 class="section-title">搜索结果 · 「${esc(q)}」</h2>
-          <div class="section-sub">聚合本地离线目录与 VNDB 实时检索结果（按住 Ctrl 或中键点击可在新窗口打开）</div>
+          <div class="section-sub">聚合本地离线目录与 VNDB 实时检索结果（按住 ${desktopHost.isMac ? '⌘' : 'Ctrl'} 或中键点击可在新标签页打开）</div>
         </div>
         <a class="btn" href="#/vn?q=${encodeURIComponent(q)}&scope=local">在作品发现中精筛 →</a>
       </div>
