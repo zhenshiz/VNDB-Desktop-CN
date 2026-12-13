@@ -1,11 +1,47 @@
-# VNDB 视觉小说典藏馆（VNDB Desktop CN）
+# VNDB 视觉小说典藏馆 · macOS
 
 <p align="center">
   <img src="service-v5/public/brand-icon.png" alt="VNDB Desktop CN" width="96" height="96" />
 </p>
 
-一个面向中文玩家的 **VNDB（The Visual Novel Database）** 本地客户端与个人视觉小说典藏工具。  
-采用 **零依赖 Node.js 本地服务 + 现代双主题 Web UI + 轻量 WPF / WebView2 桌面壳** 架构，兼顾离线瞬时检索、高颜值海报墙排版、浏览器式多标签页与本地私人档案安全管理。
+本项目 fork 自 [arisusuzushima114514-cell/VNDB-Desktop-CN](https://github.com/arisusuzushima114514-cell/VNDB-Desktop-CN)，为中文视觉小说典藏工具增加了 **Swift + AppKit + WKWebView** 的 macOS 客户端。保留上游 Windows 客户端、Web 版和 [MIT 许可证](LICENSE)。
+
+## 在 Mac 上使用
+
+支持 **macOS 13 及以上**，同一份通用应用包支持 Apple 芯片和 Intel。应用内置 Node.js、中文界面和离线目录。浏览本地目录、管理评分、笔记及收藏可以离线操作。首次载入封面、作品详细资料、实时查询和同步需要联网。
+
+拿到 `VNDB-Desktop-CN-v*-macOS-universal.zip` 后，解压并把 `VNDB Desktop CN.app` 拖到「应用程序」。本项目的构建使用本地临时签名，未经 Apple 公证。从网络下载后若 macOS 提示无法验证开发者，可按下方说明在本机编译。
+
+### 从源码构建
+
+在安装了 Xcode 或 Command Line Tools 的 Mac 上执行以下命令。首次构建需要网络，脚本会下载并校验两种架构的 Node.js 和上游的完整离线快照。
+
+```bash
+git clone https://github.com/zhenshiz/VNDB-Desktop-CN.git
+cd VNDB-Desktop-CN
+bash build-macos.sh
+open "dist/VNDB Desktop CN.app"
+```
+
+应用、ZIP 和 SHA-256 校验文件会输出到 `dist/`。只需调试界面时可以用 `bash build-macos.sh --sample` 跳过完整目录下载，随包附带 30 条样本。
+
+仓库维护者也可在 GitHub Actions 手动运行 [Build macOS Universal](.github/workflows/macos.yml)。构建会解压 ZIP 并测试包内服务，通过后可在该次运行的 Artifacts 下载压缩包和校验文件。
+
+### 快捷键与档案
+
+| 操作 | Mac 快捷键 |
+| --- | --- |
+| 全局搜索 | `⌘K` |
+| 新建、关闭标签页 | `⌘T`、`⌘W` |
+| 在新标签页打开作品 | `⌘` 加单击 |
+| 后退、前进、刷新 | `⌘[`、`⌘]`、`⌘R` |
+| 打开偏好设置 | `⌘,` |
+| 最小化、退出 | `⌘M`、`⌘Q` |
+
+- 关闭窗口时可以选择最小化到程序坞、隐藏到菜单栏或退出。点击菜单栏的书本图标或程序坞图标可恢复窗口。
+- 在「VNDB Desktop CN」应用菜单中选择「在访达中显示档案目录」。默认路径为 `~/Library/Application Support/VNDB Desktop CN/user-data/data/`。图片缓存位于 `~/Library/Caches/VNDB Desktop CN/media-cache/`。
+- 从 Windows 迁移时，先在原应用导出整套备份。在 Mac 上打开「文件 → 整套备份与迁移」，选择 `.vndb-archive.json`，核对变更后恢复。备份包含游玩档案和收藏夹，账号绑定和翻译密钥需另行配置。
+- 「设置与备份 → 偏好设置」支持在线更新离线目录。更新应用本身时请先退出，再替换整个 `.app`。Mac 版已停用 Windows 的代码热更新，个人数据独立存放。
 
 ---
 
@@ -31,7 +67,7 @@
   - 收藏夹支持备注管理、列表/海报双视图及 JSON 导入导出；
   - 纯本地数学 **Rocchio + IDF + 余弦相似度 + MMR 多样性重排** 推荐引擎，可视化展示个人正向偏好与避雷特征；
   - 内置带 SHA-256 校验与崩溃自动回滚日志的**整套档案备份与旧版迁移**机制。
-- **应用版本自动检测推送与免重启一键热更新**：
+- **Windows 应用版本自动检测推送与免重启一键热更新**
   - 启动时后台静默检测 GitHub Releases 新版本（走 `/releases/latest/download/app-manifest.json`，零 API 限额），发现新版本后在界面顶部自动推送提醒与更新要点；
   - 日常前后端功能更新走 ~150 KB 增量热更新包（SHA-256 整体与逐文件双重校验、严格路径白名单，绝不触碰 `user-data/` 与 `VNDB-WPF.exe`），点击「立即热更新」自动同端口热重启服务并刷新界面，不丢登录态、不触发 Windows SmartScreen。
 - **原生 Windows 桌面体验**：
@@ -45,6 +81,7 @@
 flowchart LR
     UI["现代双主题多标签前端\n(service-v5/public)"]
     Host["WPF + WebView2 桌面壳\n(desktop-src/VndbDesktopHost.cs)"]
+    Mac["Swift + AppKit + WKWebView\n(macos/)"]
     Bridge["私有 IPC 桥接\n(service-v5/bridge.cjs)"]
     Server["零依赖 Node.js 服务\n(service-v5/server.js)"]
     Local["本地离线目录 & 个人档案\n(catalog.jsonl / user-data)"]
@@ -52,6 +89,8 @@ flowchart LR
     Remote["VNDB Kana API / Bangumi / 翻译"]
 
     Host --> UI
+    Mac --> UI
+    Mac -- "私有管道" --> Bridge
     Host -- "stdin/stdout + Job Object" --> Bridge
     Bridge -- "IPC 握手 + 随机口令" --> Server
     UI -- "HttpOnly Cookie 会话" --> Server
@@ -65,9 +104,9 @@ flowchart LR
 
 ## 快速开始
 
-### 方式一：直接下载开箱即用包（推荐，无需配置环境）
+### 下载上游 Windows 便携包
 
-1. 前往本仓库右侧的 **[Releases 发布页](https://github.com/arisusuzushima114514-cell/VNDB-Desktop-CN/releases)**，下载最新版本的 `VNDB-Desktop-CN-v*-win-x64.zip`。
+1. 前往 **[上游 Releases 发布页](https://github.com/arisusuzushima114514-cell/VNDB-Desktop-CN/releases)**，下载最新版本的 `VNDB-Desktop-CN-v*-win-x64.zip`。
 2. 解压到任意可写目录（如 `D:\VNDB-Desktop-CN`），双击 **`VNDB-WPF.exe`** 即可直接使用（已内置 Node.js 与 61,000+ 本地离线目录）。
 3. 如需桌面图标，双击目录内的 **`创建桌面快捷方式.cmd`** 即可一键生成。
 
@@ -108,7 +147,7 @@ node service-v5/server.js
 
 ---
 
-## 常用快捷键
+## Windows 与 Web 版常用快捷键
 
 | 快捷键 | 功能 |
 | :--- | :--- |
@@ -131,11 +170,20 @@ node service-v5/server.js
 node tests/smoke.mjs
 ```
 
+完成 Mac 版构建后，使用包内运行时验证实际打入应用的服务、首次备份、更新限制与关闭流程。
+
+```bash
+"dist/VNDB Desktop CN.app/Contents/Helpers/node" tests/smoke.mjs --macos
+codesign --verify --deep --strict "dist/VNDB Desktop CN.app"
+```
+
 ---
 
 ## 目录结构
 
 ```text
+├── macos/                  # macOS 原生窗口、菜单、文件面板、进程管理与打包资源
+├── build-macos.sh          # 构建 Universal 应用、ZIP 和校验文件
 ├── desktop-src/            # Windows WPF + WebView2 原生宿主源码与原创图标
 ├── service-v5/
 │   ├── bridge.cjs          # 桌面端进程守护与握手桥接
@@ -156,4 +204,4 @@ node tests/smoke.mjs
 
 - 本项目代码基于 **MIT License** 开源。
 - 视觉小说资料数据来源于 [VNDB (vndb.org)](https://vndb.org/)，遵循 [VNDB 数据许可](https://vndb.org/d17)（仅供非商业用途）；部分外部评分参考 [Bangumi 番组计划](https://bgm.tv/)。
-- 个人游玩档案、收藏夹与桌面偏好均严格保存在本地 `user-data/`（已在 `.gitignore` 中排除），不会上传至任何第三方服务器。
+- 游玩档案、收藏夹与桌面偏好默认保存在本机。主动使用官网同步或在线翻译时，应用会将所选数据发送至对应服务。请妥善保管个人档案和本地配置。

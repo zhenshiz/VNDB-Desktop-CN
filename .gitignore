@@ -39,3 +39,7 @@ desktop-src/obj/
 node_modules/
 Thumbs.db
 .DS_Store
+
+# macOS 应用、离线目录、构建依赖和压缩包
+/build/macos/
+/dist/
