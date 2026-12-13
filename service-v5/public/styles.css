@@ -63,6 +63,14 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html.macos {
+  --font: -apple-system, "PingFang SC", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+html.macos :is(.sidebar, .topbar, .browser-tabbar, button) { -webkit-user-select: none; }
+html.macos input { -webkit-user-select: text; }
 
 html, body {
   margin: 0;
