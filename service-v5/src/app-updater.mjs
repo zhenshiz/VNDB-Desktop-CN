@@ -239,8 +239,9 @@ function writeAtomic(filePath, buf) {
 }
 
 export class AppUpdater {
-  constructor({ serviceRoot, canHotRestart = false, manifestUrl = null } = {}) {
+  constructor({ serviceRoot, canHotRestart = false, manifestUrl = null, readOnly = false } = {}) {
     this.serviceRoot = path.resolve(serviceRoot);
+    this.readOnly = readOnly;
     this.canHotRestart = !!canHotRestart;
     this.customManifestUrl = manifestUrl || process.env.VNDB_APP_MANIFEST_URL || null;
     this.allowLocalTest = Boolean(this.customManifestUrl && /^http:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(this.customManifestUrl));
@@ -276,6 +277,7 @@ export class AppUpdater {
     return {
       ...local,
       releasesPageUrl: `https://github.com/${local.repo}/releases`,
+      readOnly: this.readOnly,
       canHotRestart: this.canHotRestart,
       updating: this.updating,
       progress: this.progress,
@@ -321,6 +323,7 @@ export class AppUpdater {
   }
 
   async check({ force = false } = {}) {
+    if (this.readOnly) return { ...this.status(), hasUpdate: false, canInPlaceUpdate: false };
     const now = Date.now();
     if (!force && this.lastCheck && now - this.lastCheckAt < CHECK_CACHE_MS) {
       return { ...this.lastCheck, cached: true };
@@ -358,6 +361,7 @@ export class AppUpdater {
   }
 
   async applyUpdate({ onRestart = null } = {}) {
+    if (this.readOnly) throw Object.assign(new Error('请退出后替换整个 macOS 应用包'), { status: 409 });
     if (this.updating) {
       throw Object.assign(new Error('应用更新正在进行中，请稍候'), { status: 409 });
     }
